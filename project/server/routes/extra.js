@@ -5,7 +5,7 @@ import { runEscalations } from '../escalation.js';
 import { windowFor } from '../config.js';
 import { badRequest, isNonEmptyString } from './util.js';
 import { simNow, nowFor, shape, complaintView, areaOf } from '../view.js';
-import { actionLimit } from '../rateLimit.js';
+import { actionLimit, deviceKey } from '../rateLimit.js';
 
 const router = Router();
 const iso = (ms) => new Date(ms).toISOString();

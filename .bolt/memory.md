@@ -35,11 +35,11 @@
 - Test suites (commands 62, hands-free sim 18, queue 22, P3 29, smoke/P0/P2) all wired into scripts/run-all.mjs; `npm run test:all` must keep passing; TypeScript 0 errors; build passes.
 - Load test verified figure: 11,428 requests / 0% errors / p95 = 4 ms.
 - Rate limiting on filing and support endpoints; health check excluded.
+- Batch 3 (completed): `deviceKey` import fixed in `server/routes/extra.js`; valid events verified live (201, correct rejections, analytics populated); typecheck 0 errors, production build passes; FINALE_STATUS.md Batch 3 section written. Existing suites passing: commands 62, hands-free 18, smoke 19, P0 11, P2 40, P3 29, queue 22.
 
 ## Open questions & assumptions
 
-- **Unresolved from latest batch:** events route references `deviceKey` without importing it — add `deviceKey` to the existing rateLimit import in `server/routes/extra.js` (line 8) so valid event submissions stop returning INTERNAL_ERROR. Invalid events are already rejected correctly.
-- **Still outstanding:** tests for events validation, analytics math, and the clarifying flow in handsfree-sim; FINALE_STATUS.md section for this batch; hands-free-side clarification testing.
+- **Still outstanding:** automated tests for events validation, analytics math, and the clarifying/multi-issue flow in handsfree-sim; client does not yet send the `draft_corrected` event when a user edits a field; ambiguous gazetteer-area clarification is server-ready but untested end to end.
 - Whether to re-baseline the old 11,733 load-test figure to the verified 11,428 in future docs.
 - Real Tamil speech recognition (mic/ASR quality) needs a human with a real device; new Tamil prompt strings (multi-issue offer, clarifying questions, i18n keys) need native-speaker review.
 - No authentication requirements or secure storage references identified so far.

@@ -39,3 +39,17 @@ Run: `npm install && npm run dev` (port 3000). `npm run test:all` runs every sui
 - Hands-free in Tamil is enabled only when the device has BOTH a Tamil TTS voice (`voiceAdapter.hasVoice('ta')`) AND speech recognition support; otherwise the button is disabled and an honest message is shown (`hf.taUnavailable`).
 - Tests: command parser tests extended with Tamil-script and Tanglish phrases (62 pass, was 39); hands-free simulator runs full Tamil and Tanglish conversations against a real server (18 pass, was 13). All suites pass: `npm run test:all` ALL SUITES PASSED; typecheck 0 errors; lint 0 errors (2 pre-existing warnings); production build succeeded.
 - NOT verified / do not claim: Tamil SPEECH recognition quality is untested — the Tamil coverage is scripted text through the real loop and parser. Real Tamil speech (microphone, accent, ASR accuracy) needs a human on a real device. The new Tamil prompt strings need native-speaker review.
+
+## Batch 3 — Multi-issue, clarifying questions, telemetry (implemented; partial verification)
+
+**Files changed:** `server/db.js` (migration v3: `usage_events` table + `insertUsageEvent`/`getUsageEvents`), `server/routes/extra.js` (POST /api/events with event whitelist, mode whitelist, flat-meta validation, rate limiting; `computeFieldAccuracy` aggregation; `/api/analytics` now returns `fieldAccuracy`), `server/routes/api.js` (clarify intent for missing/low-confidence category; bare-category answers via `clarify_category` state), `server/messages.js` (`clarifyCategoryReply`), `src/api/client.js` (`logEvent`), `src/App.tsx` (logs draft_shown/confirmed/cancelled/voice_error; follow-up draft offer after registration), `src/components/ConfirmCard.jsx` (reports corrected fields via `onFiled`), `src/components/Insights.jsx` ("Field accuracy (real users)" panel), `src/voice/handsFree.js` (clarify + follow-up states), `src/i18n/en.json` / `ta.json` (followUpAsk/Yes/No, hf.clarifyCategory, hf.clarifyFail).
+
+**Verified live (real server, temp DB):** valid events (draft_shown, confirmed, voice_error) return 201 `{ok:true}` and insert; invalid event name and missing mode correctly rejected; /api/analytics returns populated `fieldAccuracy` (n, correction rates per field, funnel drop-off, voice error rate, small-sample warning at n<20).
+
+**Test runs (this session):** typecheck 0 errors; production build OK; test:all — ALL SUITES PASSED (commands 62, handsfree-sim 18, smoke 19, P0 11, P2 40, P3 29, queue 22).
+
+**NOT done / unverified (ran out of session budget):**
+- No new automated tests for events validation, `computeFieldAccuracy` math, or the clarifying/multi-issue flow (existing suites still pass but do not cover Batch 3).
+- `draft_corrected` event not yet logged from ConfirmCard's `onFiled` (aggregation handles it; client never sends it).
+- Multi-issue queue and ambiguous-gazetteer clarification verified only by code reading, not by tests or a live conversation.
+- Tamil strings added this batch (followUpAsk/followUpYes/followUpNo, hf.clarifyCategory, hf.clarifyFail, clarifyCategoryReply) need native review. Real Tamil speech remains unverified.
