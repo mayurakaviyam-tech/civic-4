@@ -1,0 +1,34 @@
+// Hands-free command parser tests (English).
+import { parseCommand } from '../server/nlp/commands.js';
+let pass = 0, fail = 0;
+const t = (state, phrase, want) => {
+  const got = parseCommand([phrase], { state }, 'en');
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  [${state}] "${phrase}" -> ${JSON.stringify(got)}${ok ? '' : '  expected ' + JSON.stringify(want)}`);
+};
+for (const p of ['yes', 'confirm', 'yeah go ahead', 'okay', 'file it', 'looks good']) t('confirm', p, { type: 'confirm' });
+for (const p of ['cancel', 'no', 'never mind', 'start over']) t('confirm', p, { type: 'cancel' });
+t('confirm', 'repeat that', { type: 'repeat' });
+t('confirm', 'say that again', { type: 'repeat' });
+t('confirm', 'change location to Adyar', { type: 'set_location', value: 'Adyar', city: 'Chennai' });
+t('confirm', "it's on Velachery Main Road", { type: 'set_location', value: 'Velachery Main Road', city: 'Chennai' });
+t('confirm', 'change category to garbage', { type: 'set_category', value: 'GARBAGE' });
+t('confirm', 'make it a streetlight', null === 1 ? null : { type: 'set_category', value: 'STREETLIGHT' });
+t('confirm', 'severity low', { type: 'set_severity', value: 'LOW' });
+t('confirm', 'make it urgent', { type: 'set_severity', value: 'HIGH' });
+t('confirm', 'it is not serious', { type: 'set_severity', value: 'LOW' });
+t('confirm', 'garbage', { type: 'set_category', value: 'GARBAGE' });
+t('confirm', 'add my voice', { type: 'support' });
+t('confirm', 'me too', { type: 'support' });
+t('need_location', 'Anna Nagar 5th street', { type: 'set_location', value: 'Anna Nagar 5th Street', city: 'Chennai' });
+t('need_location', "it's near Guindy bus stop", { type: 'set_location', value: 'Guindy Bus Stop', city: 'Chennai' });
+t('need_location', 'cancel', { type: 'cancel' });
+t('verify', 'yes it is fixed', { type: 'fixed', value: true });
+t('verify', 'no still there', { type: 'fixed', value: false });
+t('verify', 'not fixed', { type: 'fixed', value: false });
+t('verify', 'yes', { type: 'fixed', value: true });
+t('idle', 'list my complaints', { type: 'list' });
+t('idle', 'status of the last one', { type: 'status_last' });
+t('idle', 'pothole in Adyar', null);
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
