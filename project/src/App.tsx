@@ -30,6 +30,10 @@ type View =
   | { name: 'success'; complaint: Complaint }
   | { name: 'status'; id: string; initialComplaint?: Complaint };
 
+// Multi-issue: a pending follow-up draft ("you also mentioned garbage") pre-filled with
+// the same location, offered after the first complaint is registered.
+interface FollowUp { category: string; locationText: string; city: string; severity: string; }
+
 // Errors from the API client carry a code (and sometimes extra fields).
 interface ApiErrorLike { code?: string; existingId?: string; }
 const asApiError = (e: unknown): ApiErrorLike => (e && typeof e === 'object' ? e as ApiErrorLike : {});
@@ -80,6 +84,7 @@ export default function App() {
   const [wakingIn, setWakingIn] = useState(0);
   const [newVersionReady, setNewVersionReady] = useState(false);
   const [refreshWorker, setRefreshWorker] = useState<(() => void) | null>(null);
+  const [followUp, setFollowUp] = useState<FollowUp | null>(null);
 
   const stopListenRef = useRef<(() => void) | null>(null);
   const hfRef = useRef<{ stop: () => void } | null>(null);
@@ -214,6 +219,7 @@ export default function App() {
       const res = await api.interpret(text, lang, myIds, alternatives);
       if (res.intent === 'file' && res.draft) {
         voiceAdapter.speak(t('confirmTitle'), lang);
+        api.logEvent('draft_shown', res.draft.confidence < 0.7 ? 'voice' : filingRef.current.mode, { category: res.draft.category, confidence: res.draft.confidence });
         setView({ name: 'confirm', draft: { ...res.draft, rawText: res.draft.heardAs && alternatives.length ? alternatives[res.draft.usedAlternativeIndex ?? 0] || text : text } });
       } else if (res.intent === 'status') {
         if (res.needId) {
@@ -257,6 +263,7 @@ export default function App() {
       },
       onError: (err: string) => {
         setListening(false);
+        api.logEvent('voice_error', 'voice', { error: err });
         if (err === 'not-allowed' || err === 'service-not-allowed') setMicError('denied');
         else if (err === 'no-speech') { setMicError('no-speech'); showToast(t('noSpeech')); }
         else if (err === 'network') showToast(t('networkError'));
@@ -343,6 +350,7 @@ export default function App() {
     setBusy(true);
     try {
       const f = filingRef.current;
+      api.logEvent('confirmed', f.mode || 'typed', { category: payload.category });
       const meta = f.mode ? { input_mode: f.mode, ...(f.startedAt ? { time_to_file_ms: Date.now() - f.startedAt } : {}) } : {};
       // One request_id per filing attempt: every retry (auto or manual, online or from the
       // offline queue) reuses it, so the server replays instead of creating a duplicate.
@@ -369,6 +377,12 @@ export default function App() {
       }
       const spoken = t('registeredSpoken', { id: spellId(complaint.id, lang), date: friendlyDeadline(complaint.level_deadline) });
       voiceAdapter.speak(spoken, lang);
+      // Multi-issue: remember the extra categories mentioned, with the same location,
+      // so the success card can offer "file the garbage problem too?".
+      const also = (view.name === 'confirm' ? view.draft.also : []) || [];
+      if (also.length && payload.location_text) {
+        setFollowUp({ category: also[0], locationText: String(payload.location_text), city: String(payload.city || 'Chennai'), severity: String(payload.severity || 'MEDIUM') });
+      }
       setView({ name: 'success', complaint });
     } catch (e) {
       // Spam guards: point the user at the complaint they already filed.
@@ -388,13 +402,20 @@ export default function App() {
     } finally {
       setBusy(false);
     }
-  }, [lang, addMyId, showToast, t, failMessage, enqueueAction, friendlyDeadline]);
+  }, [lang, addMyId, showToast, t, failMessage, enqueueAction, friendlyDeadline, view.name]);
 
   const resetToSpeak = () => {
     setView({ name: 'speak' });
     setTranscript('');
     setStatusReply(null);
   };
+
+  // A confirmed view abandoned without filing counts as a cancel for field accuracy.
+  const cancelDraft = useCallback(() => {
+    api.logEvent('cancelled', filingRef.current.mode || 'typed');
+    filingRef.current = { mode: null, startedAt: null };
+    resetToSpeak();
+  }, []);
 
   const currentStep = view.name === 'speak' ? 1 : view.name === 'confirm' ? 2 : 3;
 
@@ -545,7 +566,7 @@ export default function App() {
               draft={view.draft}
               onConfirm={(p: Record<string, unknown>) => { if (hfRef.current) stopHandsFree(); return registerComplaint(p); }}
               onSupport={supportDuplicate}
-              onSpeakAgain={resetToSpeak}
+              onSpeakAgain={cancelDraft}
               busy={busy || backendOk === false}
               lang={lang}
             />
@@ -555,6 +576,26 @@ export default function App() {
         {view.name === 'success' && (
           <section className="mt-4">
             <SuccessCard complaint={view.complaint} lang={lang} />
+            {followUp && (
+              <div className="mt-4 card p-5 border-2 border-accent/40 animate-fade-up" role="status">
+                <p className="text-sm font-semibold mb-3">{t('followUpAsk', { category: t(`category${followUp.category}`) })}</p>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <button
+                    type="button"
+                    className="btn-primary flex-1"
+                    disabled={busy}
+                    onClick={() => {
+                      const fu = followUp; setFollowUp(null);
+                      filingRef.current = { mode: null, startedAt: null };
+                      setView({ name: 'confirm', draft: { intent: 'file', category: fu.category, locationText: fu.locationText, city: fu.city, severity: fu.severity, confidence: 1, needsLocation: false, duplicates: [], also: [], rawText: '' } as unknown as Draft });
+                    }}
+                  >
+                    {t('followUpYes')}
+                  </button>
+                  <button type="button" className="btn-secondary flex-1" onClick={() => setFollowUp(null)}>{t('followUpNo')}</button>
+                </div>
+              </div>
+            )}
             <div className="mt-5 text-center">
               <button type="button" onClick={resetToSpeak} className="btn-secondary">{t('tapAndSpeak')}</button>
             </div>

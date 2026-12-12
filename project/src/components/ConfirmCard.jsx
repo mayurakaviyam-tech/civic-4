@@ -12,12 +12,14 @@ const CATEGORY_ICONS = {
   STREETLIGHT: '💡',
 };
 
-export default function ConfirmCard({ draft, onConfirm, onSpeakAgain, onSupport, busy, lang }) {
+export default function ConfirmCard({ draft, onConfirm, onSpeakAgain, onSupport, onFiled, busy, lang }) {
   const t = makeT(lang);
   const [category, setCategory] = useState(draft.category || '');
   const [location, setLocation] = useState(draft.locationText || '');
   const [severity, setSeverity] = useState(draft.severity || 'MEDIUM');
   const [showCatError, setShowCatError] = useState(false);
+  // Detect user corrections (draft_corrected telemetry): initial values vs submitted values.
+  const initial = { category: draft.category || '', location: draft.locationText || '', severity: draft.severity || 'MEDIUM' };
 
   const submit = () => {
     if (!category) {
@@ -26,6 +28,13 @@ export default function ConfirmCard({ draft, onConfirm, onSpeakAgain, onSupport,
     }
     if (!location.trim()) return;
     onConfirm({ category, location_text: location.trim(), city: draft.city || 'Chennai', severity, original_text: draft.rawText });
+    if (onFiled) {
+      const corrected = [];
+      if (category !== initial.category) corrected.push('category');
+      if (location.trim() !== initial.location) corrected.push('location');
+      if (severity !== initial.severity) corrected.push('severity');
+      if (corrected.length) onFiled(corrected);
+    }
   };
 
   return (
@@ -56,7 +65,10 @@ export default function ConfirmCard({ draft, onConfirm, onSpeakAgain, onSupport,
         <div className="flex items-center gap-2 bg-warn-wash text-warn rounded-xl px-4 py-3 mb-5 text-sm font-semibold" role="status"><MapPin size={16} /> I did not catch where this is. Type the street or area below.</div>
       )}
       {(draft.also || []).length > 0 && (
-        <div className="rounded-xl bg-cream px-4 py-3 mb-5 text-sm text-ink/70" role="status">You also mentioned {draft.also.map((c) => t(`category${c}`)).join(' and ')}. File this one first, then report that next.</div>
+        <div className="rounded-xl bg-cream px-4 py-3 mb-5 text-sm text-ink/70" role="status">
+          You also mentioned {draft.also.map((c) => t(`category${c}`)).join(' and ')}.
+          File this one first, then report that next.
+        </div>
       )}
 
       <div className="grid gap-5">

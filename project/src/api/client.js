@@ -125,5 +125,12 @@ export function clientId() {
   return _clientIdStatic();
 }
 
-const api = { advanceComplaint, verifyComplaint, supportComplaint, getAnalytics, officerList, officerAck, officerResolve, clientId, interpret, createComplaint, newRequestId, getComplaint, getComplaints, resolveComplaint, demoAdvance, demoReset, getClock, health };
+// Fire-and-forget usage telemetry. Never blocks or breaks the UI; errors are swallowed.
+export function logEvent(event, mode = null, meta = null) {
+  try {
+    request('/api/events', { method: 'POST', body: JSON.stringify({ event, mode, meta }) }, 'en', { retryGet: false }).catch(() => {});
+  } catch { /* telemetry must never break the app */ }
+}
+
+const api = { advanceComplaint, verifyComplaint, supportComplaint, getAnalytics, officerList, officerAck, officerResolve, clientId, logEvent, interpret, createComplaint, newRequestId, getComplaint, getComplaints, resolveComplaint, demoAdvance, demoReset, getClock, health };
 export default api;

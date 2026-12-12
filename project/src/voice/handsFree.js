@@ -81,8 +81,10 @@ export function startHandsFree(h) {
   };
 
   const run = async () => {
-    let state = 'new';        // new | need_location | confirm | verify
+    let state = 'new';        // new | need_location | confirm | verify | clarify_category
     let draft = null;
+    let clarifyDraft = null;
+    let pendingFollowUp = null; // multi-issue: offered draft after a successful register
     let verifyId = null;
     let silent = 0, failures = 0;
 
@@ -123,12 +125,37 @@ export function startHandsFree(h) {
         continue;
       }
 
+      // A pending follow-up ("file the garbage problem too?") is answered yes/no first.
+      // Ask the server to parse it as a confirm-state command so the language pack decides.
+      if (pendingFollowUp && state === 'new') {
+        let fuCmd = null;
+        try {
+          const r2 = await ask(text, heard.alts, { state: 'confirm' });
+          fuCmd = r2?.command?.type || null;
+        } catch { /* fall through as a new report */ }
+        if (fuCmd === 'confirm') {
+          const fu = pendingFollowUp; pendingFollowUp = null;
+          draft = { intent: 'file', category: fu.category, locationText: fu.locationText, city: fu.city, severity: fu.severity, confidence: 1, needsLocation: false, duplicates: [], also: [], rawText: '' };
+          state = 'confirm'; h.onDraft(draft); await say(readBack(draft));
+          continue;
+        }
+        if (fuCmd === 'cancel') { pendingFollowUp = null; await say(t('hf.tellAnother')); continue; }
+        // anything else: drop the offer implicitly and treat the phrase as a new report
+        pendingFollowUp = null;
+      }
+
       if (state === 'new') {
         if (res.intent === 'command' && res.command?.type === 'list') { await say(listSummary(res.complaints || [])); continue; }
         if (res.intent === 'file' && res.draft) {
           draft = { ...res.draft, rawText: text };
           if (draft.needsLocation) { state = 'need_location'; h.onDraft({ ...draft, locationText: '' }); await say(t('hf.gotCategoryWhere', { category: catName(draft.category) })); }
           else { state = 'confirm'; h.onDraft(draft); await say(readBack(draft)); }
+        } else if (res.intent === 'clarify') {
+          // Low-confidence extraction: ask "pothole, garbage or streetlight?" and remember
+          // what was heard so a bare category answer completes the draft.
+          state = 'clarify_category';
+          clarifyDraft = res.draft || null;
+          await say(res.spokenReply || t('hf.clarifyCategory'));
         } else if (res.intent === 'status') {
           if (res.needId) { await say(t('hf.whichId')); continue; }
           await say(res.spokenReply || res.displayReply || t('hf.notFoundReply'));
@@ -147,6 +174,21 @@ export function startHandsFree(h) {
         else if (cmd.type === 'cancel') { state = 'new'; draft = null; h.onDraft(null); await say(t('hf.cancelled')); }
         else if (cmd.type === 'repeat') await say(t('hf.askLocation'));
         else await say(t('hf.badLocation'));
+        continue;
+      }
+
+      if (state === 'clarify_category') {
+        // The server already tried a bare-category parse (context.state tells it); a draft
+        // here means the category is resolved; otherwise re-ask once and fall back to taps.
+        if (res.intent === 'file' && res.draft && res.draft.category) {
+          draft = { ...res.draft, rawText: clarifyDraft?.rawText || clarifyDraft?.heardAs || text };
+          clarifyDraft = null;
+          if (draft.needsLocation) { state = 'need_location'; h.onDraft({ ...draft, locationText: '' }); await say(t('hf.gotCategoryWhere', { category: catName(draft.category) })); }
+          else { state = 'confirm'; h.onDraft(draft); await say(readBack(draft)); }
+        } else {
+          state = 'new'; clarifyDraft = null;
+          await say(t('hf.clarifyFail'));
+        }
         continue;
       }
 
@@ -170,7 +212,13 @@ export function startHandsFree(h) {
           const c = await h.register(draft);
           h.onDraft(null);
           await say(t('hf.registered', { id: spellId(c.id, lang) }));
-          state = 'new'; draft = null;
+          state = 'new';
+          // Multi-issue: offer to file the other mentioned problem at the same place.
+          if ((draft.also || []).length) {
+            await say(t('hf.followUpAsk', { category: catName(draft.also[0]) }));
+            pendingFollowUp = { category: draft.also[0], locationText: draft.locationText, city: draft.city || 'Chennai', severity: draft.severity };
+          }
+          draft = null;
         } catch { await say(t('hf.registerFail')); }
       } else if (cmd.type === 'support') {
         const dup = (draft.duplicates || [])[0];

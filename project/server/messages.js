@@ -76,3 +76,11 @@ function statusText(c, lang, spoken) {
 export function statusReply(c, lang) {
   return { spokenReply: statusText(c, lang, true), displayReply: statusText(c, lang, false) };
 }
+
+// Clarifying question when the category is missing or the confidence is low.
+export function clarifyCategoryReply(lang) {
+  const l = pick(lang);
+  const en = 'Is it a pothole, garbage or a streetlight problem?';
+  const ta = 'அது குழி, குப்பை அல்லது தெரு விளக்கு பிரச்சனையா?';
+  return { spokenReply: l === 'ta' ? ta : en, displayReply: l === 'ta' ? ta : en };
+}

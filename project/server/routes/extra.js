@@ -102,7 +102,85 @@ router.post('/officer/complaints/:id/resolve', (req, res) => {
   res.json(complaintView(id));
 });
 
-// ---------- analytics: hotspots + real usage metrics ----------
+// ---------- usage telemetry: client events -> "Field accuracy (real users)" ----------
+
+// Whitelist: only these event names are accepted. meta is validated as a small flat object.
+const EVENT_WHITELIST = new Set(['draft_shown', 'draft_corrected', 'confirmed', 'cancelled', 'voice_error', 'fallback_to_typed']);
+const EVENT_MODES = new Set(['voice', 'handsfree', 'typed', null]);
+
+function validMeta(meta) {
+  if (meta === undefined || meta === null) return null;
+  if (typeof meta !== 'object' || Array.isArray(meta)) return undefined;
+  const entries = Object.entries(meta);
+  if (entries.length > 10) return undefined;
+  const out = {};
+  for (const [k, v] of entries) {
+    if (!/^[a-zA-Z_]{1,40}$/.test(k)) return undefined;
+    if (v === null || ['string', 'number', 'boolean'].includes(typeof v)) {
+      if (typeof v === 'string' && v.length > 100) return undefined;
+      out[k] = v;
+    } else return undefined;
+  }
+  return out;
+}
+
+router.post('/events', actionLimit('action'), (req, res) => {
+  const { event, mode, meta } = req.body || {};
+  if (!EVENT_WHITELIST.has(event)) return badRequest(res, 'BAD_EVENT');
+  if (!EVENT_MODES.has(mode)) return badRequest(res, 'BAD_MODE');
+  const cleanMeta = validMeta(meta);
+  if (cleanMeta === undefined) return badRequest(res, 'BAD_META');
+  const dk = deviceKey(req);
+  db.insertUsageEvent({
+    clientId: dk ? String(req.get('x-client-id')).trim() : 'anon',
+    event,
+    mode: mode || null,
+    meta: cleanMeta ? JSON.stringify(cleanMeta) : null,
+    createdAtIso: iso(simNow()),
+  });
+  return res.status(201).json({ ok: true });
+});
+
+// Aggregation for real-user field accuracy. Exported for tests.
+export function computeFieldAccuracy(events) {
+  const shown = events.filter((e) => e.event === 'draft_shown');
+  const confirmed = events.filter((e) => e.event === 'confirmed');
+  const cancelled = events.filter((e) => e.event === 'cancelled');
+  const corrected = events.filter((e) => e.event === 'draft_corrected');
+  const voiceErrors = events.filter((e) => e.event === 'voice_error');
+  const fallbacks = events.filter((e) => e.event === 'fallback_to_typed');
+
+  const byField = {};
+  for (const e of corrected) {
+    const field = (() => { try { return JSON.parse(e.meta || '{}').field; } catch { return null; } })();
+    if (field) byField[field] = (byField[field] || 0) + 1;
+  }
+  const n = shown.length;
+  const rate = (num, den) => (den ? Math.round((num / den) * 1000) / 10 : null);
+  // Funnel: shown -> confirmed (a cancel or correction is still engagement; drop-off = never confirmed).
+  const smallSample = n < 20;
+  return {
+    n,
+    smallSample,
+    correctionRate: {
+      location: rate(byField.location || 0, n), category: rate(byField.category || 0, n),
+      severity: rate(byField.severity || 0, n), byField,
+    },
+    funnel: {
+      shown: n,
+      confirmed: confirmed.length,
+      cancelled: cancelled.length,
+      dropOffRate: rate(Math.max(0, n - confirmed.length - cancelled.length), n),
+    },
+    voice: {
+      errorRate: rate(voiceErrors.length, n || (voiceErrors.length + confirmed.length)),
+      fallbackRate: rate(fallbacks.length, n || (fallbacks.length + confirmed.length)),
+      voiceErrors: voiceErrors.length,
+      fallbacks: fallbacks.length,
+    },
+    warning: smallSample ? 'Small sample (n < 20): treat these numbers as directional only.' : null,
+  };
+}
 
 router.get('/analytics', (_req, res) => {
   runEscalations(simNow());
@@ -136,6 +214,7 @@ router.get('/analytics', (_req, res) => {
     byLevel: count(open, (c) => c.current_level),
     hotspots: Object.values(byArea).sort((a, b) => b.total - a.total || b.overdue - a.overdue).slice(0, 8),
     timeToFile: { voice: avg('voice'), typed: avg('typed'), note: 'Real (non-sample) complaints only; sample size shown as n.' },
+    fieldAccuracy: computeFieldAccuracy(db.getUsageEvents()),
   });
 });
 

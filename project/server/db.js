@@ -145,6 +145,24 @@ const MIGRATIONS = [
       if (!idx2.length) { db.run('CREATE INDEX IF NOT EXISTS idx_complaints_client ON complaints(client_id, category)'); changed = true; }
       return changed;
     } },
+  { version: 3, up: () => {
+      // Usage telemetry: one row per client event (draft shown/corrected/confirmed/cancelled,
+      // voice errors, fallbacks). Powers "Field accuracy (real users)" in analytics.
+      const have = all("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'usage_events'");
+      if (!have.length) {
+        db.run(`CREATE TABLE usage_events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          client_id TEXT NOT NULL,
+          event TEXT NOT NULL,
+          mode TEXT NULL,
+          meta TEXT NULL,
+          created_at TEXT NOT NULL
+        )`);
+        db.run('CREATE INDEX IF NOT EXISTS idx_usage_events_event ON usage_events(event, created_at)');
+        return true;
+      }
+      return false;
+    } },
 ];
 
 function migrate() {
@@ -315,6 +333,19 @@ export function addSupport(id, clientId, atIso) {
   return n;
 }
 
+// ---------- usage telemetry ----------
+
+const EVENT_NAMES = ['draft_shown', 'draft_corrected', 'confirmed', 'cancelled', 'voice_error', 'fallback_to_typed'];
+
+export function insertUsageEvent({ clientId, event, mode, meta, createdAtIso }) {
+  run('INSERT INTO usage_events (client_id, event, mode, meta, created_at) VALUES (?, ?, ?, ?, ?)',
+    [clientId, event, mode, meta, createdAtIso]);
+}
+
+export function getUsageEvents() {
+  return all('SELECT * FROM usage_events ORDER BY created_at ASC');
+}
+
 export function countComplaints() {
   const row = get('SELECT COUNT(*) AS n FROM complaints');
   return row ? row.n : 0;
@@ -361,6 +392,8 @@ const api = {
   setFields,
   getAllComplaints,
   addSupport,
+  insertUsageEvent,
+  getUsageEvents,
 };
 
 export default api;

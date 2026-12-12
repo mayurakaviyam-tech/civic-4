@@ -9,35 +9,37 @@
 
 ## Brand personality & voice
 
-- Reliable, transparent, and honest in reporting: never claim tests passed unless actually run; report real verified numbers; explicitly state what could not be tested (e.g., real Tamil speech unverified — only scripted text through the real loop is tested).
-- Error states should be friendly and reassuring (friendly full-screen error fallbacks, update banners), not technical.
+- Reliable, transparent, honest reporting: never claim tests passed unless actually run; report real verified numbers; explicitly state what could not be tested in sandbox.
+- Error states should be friendly and reassuring (full-screen fallbacks, update banners), not technical.
 - Tamil strings must be flagged "needs native review" in docs/FINALE_STATUS.md.
+- Honest feature gating: disabled features must say so (e.g., Tamil hands-free needs both Tamil TTS voice and recognition support).
 
 ## Visual design & UX direction
 
 - PWA with service worker: offline app shell; APIs never cached; offline queue with ordered flush (20-item cap), transient vs permanent error distinction.
-- Connection manager surfaces online/waking/offline states with backoff polling; users see connectivity status.
+- Connection manager surfaces online/waking/offline states with backoff polling.
 - Retry-safe filing: retries return the same complaint ID (no duplicates).
-- Accessibility/friendliness inferred: clear feedback on failure states rather than blank pages.
-- Disabled features must show honest messages (e.g., Tamil hands-free button disabled unless Tamil TTS voice AND recognition support exist).
+- Multi-issue UX: after a successful registration, if the draft had `also` categories, offer "Shall I file the {category} problem too?" (button + hands-free) with a pre-filled draft reusing the same location; one confirm per follow-up.
+- Clarifying UX: low-confidence/missing category triggers a plain category question; ambiguous gazetteer matches ask the user to pick; bare-category answers accepted.
+- Insights page shows "Field accuracy (real users)" with per-field correction rates, funnel drop-off, voice error rate — each with n and a small-sample warning when n < 20.
 
 ## Decisions, constraints & rationale
 
-- Tech stack: Express.js backend, sql.js database, React + Vite + TypeScript frontend. No native npm dependencies.
-- Do NOT rebuild, replace working features, or remove/rename existing API endpoints, DB columns, or response fields. Additive only; DB changes via schema_migrations, idempotent and legacy/corrupt-DB safe.
+- Tech stack: Express.js backend, sql.js, React + Vite + TypeScript. No native npm deps. Additive only: never rename/remove endpoints, columns, response fields; DB changes via idempotent schema_migrations, legacy/corrupt-DB safe.
+- Verification protocol: inspect actual files first; never rebuild working features; every batch appends a section to docs/FINALE_STATUS.md with real files changed, before/after test counts, sandbox limitations.
+- NLP: per-language command packs (`server/nlp/packs/en.js`, `packs/ta.js`); `parseCommand(candidates, context, lang)` with English fallback. Tamil pack includes Tamil script + Tanglish; Tanglish `yes` single-word anchored ("sari aagala" → notFixed). Transcript cleaner preserves Tamil virama marks.
+- Client code must not import server NLP packs directly (browser bundle can't reach them); hands-free yes/no decisions go through the server's command parser instead.
+- Clarifying logic lives in the server's interpret route returning a `clarify` intent; clarify state handled client-side in the hands-free loop.
+- Hands-free prompts live in i18n (`hf.*` keys in en.json/ta.json), never hard-coded.
+- Telemetry: `usage_events` table (id, client_id, event, mode, meta JSON, created_at, via migration v3); `POST /api/events` with event-name whitelist, validated meta, rate-limited, per-device client ids; client logs draft_shown, draft_corrected{field}, confirmed, cancelled, voice_error, fallback_to_typed; `GET /api/analytics` extended with `fieldAccuracy` (computeFieldAccuracy).
+- Test suites (commands 62, hands-free sim 18, queue 22, P3 29, smoke/P0/P2) all wired into scripts/run-all.mjs; `npm run test:all` must keep passing; TypeScript 0 errors; build passes.
+- Load test verified figure: 11,428 requests / 0% errors / p95 = 4 ms.
 - Rate limiting on filing and support endpoints; health check excluded.
-- NLP architecture: per-language command packs (`server/nlp/packs/en.js`, `packs/ta.js`) holding confirm, cancel, repeat, add-my-voice, fixed/not-fixed, list, status-last, severity words, "change X to Y", exit patterns; `parseCommand(candidates, context, lang)` uses active pack with English fallback.
-- Tamil pack includes Tamil script (சரி, ஆமாம், வேண்டாம், ரத்து, மீண்டும் சொல், உறுதி) and Tanglish variants; Tanglish `yes` must be single-word anchored so "sari aagala" resolves to notFixed.
-- Transcript cleaner must preserve Tamil combining marks (virama) — stripping them broke all Tamil-script matching.
-- Hands-free prompts live in i18n (`hf.*` keys in en.json/ta.json), never hard-coded English; recognition/speech use the active language.
-- Test suites: commands (62), hands-free sim (18), queue (22), P3 (29), smoke/P0/P2, NLP suites; all wired into scripts/run-all.mjs; `npm run test:all` must keep passing. TypeScript 0 errors, ESLint 0 errors (2 pre-existing warnings), build passes.
-- Load test requires a running server (localhost port); verified figure: 11,428 requests / 0% errors / p95 = 4 ms (supersedes earlier 11,733 report).
-- Verification protocol: inspect actual files before changes; only complete genuinely missing work; every batch appends a section to docs/FINALE_STATUS.md with real files changed, before/after test counts, and sandbox limitations.
-- Batch work (language packs, Tamil hands-free gating) is complete and verified; existing features untouched.
 
 ## Open questions & assumptions
 
-- Load test baseline: whether to re-baseline the reported 11,733 figure to the verified 11,428 in future docs.
-- Batches 2–7 remaining scope not yet specified.
-- Real Tamil speech recognition (microphone/ASR quality) needs a human with a real device; new Tamil prompt strings need native-speaker review.
+- **Unresolved from latest batch:** events route references `deviceKey` without importing it — add `deviceKey` to the existing rateLimit import in `server/routes/extra.js` (line 8) so valid event submissions stop returning INTERNAL_ERROR. Invalid events are already rejected correctly.
+- **Still outstanding:** tests for events validation, analytics math, and the clarifying flow in handsfree-sim; FINALE_STATUS.md section for this batch; hands-free-side clarification testing.
+- Whether to re-baseline the old 11,733 load-test figure to the verified 11,428 in future docs.
+- Real Tamil speech recognition (mic/ASR quality) needs a human with a real device; new Tamil prompt strings (multi-issue offer, clarifying questions, i18n keys) need native-speaker review.
 - No authentication requirements or secure storage references identified so far.

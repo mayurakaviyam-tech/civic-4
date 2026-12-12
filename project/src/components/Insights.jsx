@@ -67,6 +67,28 @@ export default function Insights() {
         </section>
 
         <section className="card p-5 sm:p-6">
+          <h2 className="font-bold mb-1">Field accuracy (real users)</h2>
+          <p className="text-xs text-ink/50 mb-4">From usage events: how often users correct each field, where they drop off, and how often voice fails. n = drafts shown.</p>
+          {(() => {
+            const fa = d.fieldAccuracy;
+            if (!fa || !fa.n) return <p className="text-sm text-ink/50">No usage events yet.</p>;
+            return (
+              <div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-center mb-4">
+                  <div className="rounded-2xl bg-accent-wash p-3"><div className="text-2xl font-extrabold text-accent-dark">{fa.correctionRate.location ?? '—'}%</div><div className="text-xs font-semibold">corrected location</div></div>
+                  <div className="rounded-2xl bg-accent-wash p-3"><div className="text-2xl font-extrabold text-accent-dark">{fa.correctionRate.category ?? '—'}%</div><div className="text-xs font-semibold">corrected category</div></div>
+                  <div className="rounded-2xl bg-accent-wash p-3"><div className="text-2xl font-extrabold text-accent-dark">{fa.correctionRate.severity ?? '—'}%</div><div className="text-xs font-semibold">corrected severity</div></div>
+                  <div className="rounded-2xl bg-ink/5 p-3"><div className="text-2xl font-extrabold">{fa.funnel.confirmed}</div><div className="text-xs font-semibold">confirmed (of {fa.funnel.shown})</div></div>
+                  <div className="rounded-2xl bg-ink/5 p-3"><div className="text-2xl font-extrabold">{fa.funnel.dropOffRate ?? '—'}%</div><div className="text-xs font-semibold">dropped off</div></div>
+                  <div className="rounded-2xl bg-ink/5 p-3"><div className="text-2xl font-extrabold">{fa.voice.errorRate ?? '—'}%</div><div className="text-xs font-semibold">voice error rate</div></div>
+                </div>
+                {fa.warning && <p className="text-xs text-warn font-semibold" role="status">{fa.warning}</p>}
+              </div>
+            );
+          })()}
+        </section>
+
+        <section className="card p-5 sm:p-6">
           <h2 className="font-bold mb-1">Time to file: voice vs typed</h2>
           <p className="text-xs text-ink/50 mb-4">{tf.note}</p>
           <div className="grid grid-cols-2 gap-3 text-center">

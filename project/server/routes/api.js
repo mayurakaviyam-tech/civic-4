@@ -10,7 +10,9 @@ import { askIdReply, notFoundReply, unknownReply, statusReply } from '../message
 import { toEnglishLocation } from '../nlp/extract.js';
 import { simNow, nowFor, shape, complaintView, findDuplicates } from '../view.js';
 import { actionLimit, deviceKey } from '../rateLimit.js';
-import { parseCommand } from '../nlp/commands.js';
+import { parseCommand, } from '../nlp/commands.js';
+import { categoryOf } from '../nlp/extract.js';
+import { clarifyCategoryReply } from '../messages.js';
 import extraRouter from './extra.js';
 
 const router = Router();
@@ -57,7 +59,19 @@ router.post('/interpret', (req, res) => {
     return res.json({ intent: 'status', complaint: view, ...statusReply(view, lang) });
   }
 
+  // Clarifying: a bare or low-confidence category must not silently file the wrong complaint.
+  const asksCategory = context && context.state === 'clarify_category';
+  if (asksCategory) {
+    const bare = categoryOf(candidates[0], lang);
+    if (bare) return res.json({ intent: 'file', draft: { ...result, category: bare, confidence: 1, needsLocation: !result.locationText, duplicates: findDuplicates({ category: bare, locationText: result.locationText }) } });
+    if (result.intent !== 'file') return res.json({ intent: 'unknown', ...unknownReply(lang) });
+  }
+
   if (result.intent === 'file') {
+    // Low confidence or a missing category: ask instead of guessing.
+    if (!result.category || result.confidence < 0.7) {
+      return res.json({ intent: 'clarify', clarify: 'category', ...clarifyCategoryReply(lang), draft: { ...result, heardAs: candidates[0], usedAlternativeIndex: usedIndex, needsLocation: !result.locationText, duplicates: [] } });
+    }
     const duplicates = findDuplicates({ category: result.category, locationText: result.locationText });
     return res.json({ intent: 'file', draft: { ...result, heardAs: candidates[0], usedAlternativeIndex: usedIndex, needsLocation: !result.locationText, duplicates } });
   }
