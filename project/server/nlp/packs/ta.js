@@ -118,4 +118,38 @@ export default {
   digitWords: {
     பூஜ்யம்: '0', சைபர்: '0', ஒன்று: '1', இரண்டு: '2', மூன்று: '3', நான்கு: '4', ஐந்து: '5', ஆறு: '6', ஏழு: '7', எட்டு: '8', ஒன்பது: '9',
   },
+
+  // ---------- hands-free voice commands ----------
+  // Tamil script AND Tanglish (Tamil words in Latin script). JS \b does not work for
+  // Tamil script, so these use (?:^|\s) / (?:\s|$) edges or substring stems instead.
+
+  commands: {
+    // சரி / ஆமாம் / உறுதி (confirm), plus Tanglish "seri", "aama", "ok". Kept to ONE word
+    // (or an explicit confirm phrase) so negatives like "sari aagala" (not fixed) are not read as yes.
+    yes: /^(?:சரி|ஆமாம்|ஆம்|சரியான|உறுதி|உறுதிப்படுத்து|அனுப்பு|பதிவு\s?செய்|செய்யவும்)(?:\s|$)|^(?:seri|aama|aamaa|haan|ha|sari|confirm|ok|okay|submit|annupu|anupu)(?:\s+(?:confirm|pannu|seyy|panniten))?(?:\s|$)|^(?:seri|sari|aama)\s+(?:pannu|confirm\s+pannu)$/i,
+    support: /(?:என்\s?குரலையும்\s?சேர்|எனக்கும்\s?இதே\s?பிரச்சனை|என்னையும்\s?சேர்)|(?:^|\s)(?:en\s?kuralaiyum|enakkum\s?idhe|ennaiyum\s?ser|add\s?my\s?voice|me\s?too|same\s?problem)(?:\s|$)/i,
+    no: /^(?:இல்லை|வேண்டாம்|தவறு|இல்ல)(?:\s|$)|^(?:illai|vendam|venam|thavaru|illa|no|nope)\b/,
+    // ரத்து (cancel), நிறுத்து (stop); "stop" alone is also the exit word.
+    cancel: /(?:ரத்து\s?செய்|கெடயாது|மற|விட்டுடு|பின்வாங்க)|(?:^|\s)(?:rathu\s?seyy|rathu|kedaikkadhu|vittudu|cancel|discard|forget\s?it|start\s?over)(?:\s|$)|^(?:ரத்து|நிறுத்து|stop|rathu|vidu)$/i,
+    repeat: /(?:மீண்டும்\s?சொல்|மறுபடியும்\s?சொல்லு|திரும்பச்\s?சொல்லு)|(?:^|\s)(?:meendum\s?sol|thirumba\s?sol|repeat|again\s?please|once\s?more)(?:\s|$)/i,
+    fixed: /(?:சரியாகிவிட்டது|செய்துவிட்டார்கள்|சரிசெய்யப்பட்டது|முடந்தது|முடிந்தது|சரி\s?பண்ணினாங்க)|(?:^|\s)(?:sariyagivitadhu|saripannitanga|sari\s?pannitanga|sari\s?pannitaanga|fixed|resolved|done|mudinchu|mudiyum)(?:\s|$)/i,
+    notFixed: /(?:சரியாகவில்லை|சரிசெய்யவில்லை|இன்னும்\s?அப்படியே|அதே\s?நிலை|எதுவும்\s?இல்லை|சரியாகியிருக்கவில்லை)|(?:^|\s)(?:sariyagavillai|sari\s?pannala|sari\s?agala|sari\s?aagala|innum\s?appadiye|still\s?there|not\s?fixed)(?:\s|$)/i,
+    list: /(?:என்\s?புகார்கள்|எனது\s?புகார்கள்|புகார்\s?பட்டியல்)|(?:^|\s)(?:en\s?pugargal|pugar\s?list|list|complaints)(?:\s|$)/i,
+    statusLast: /(?:கடைசி\s?புகார்|சமீபத்திய\s?புகார்|என்\s?புகாரின்\s?நிலை)|(?:^|\s)(?:kadhaiasi\s?pugar|status|last\s?complaint|nillai)(?:\s|$)/i,
+    exit: /^(?:நிறுத்து|வெளியேறு)(?:\s|$)|^(?:stop|exit|quit|bye|goodbye|poitu\s?varen|bas)\b/i,
+    severity: {
+      HIGH: /(?:அதிக|உயர்|மிக\s?மோசமான|ஆபத்தான|அவசர)|\b(?:high|urgent|serious|critical|severe|emergency|romba\s?mosam|avasanam)\b/i,
+      MEDIUM: /(?:நடுத்தர|சாதாரண|சராசரி)|\b(?:medium|moderate|normal|average|sadharana)\b/i,
+      LOW: /(?:குறைந்த|பெரிய\s?அளவில்\s?இல்லாத|சின்ன|சிறிய|கவலை\s?இல்லாத)|\b(?:low|minor|small|trivial|kavala\s?illama|chinna)\b/i,
+    },
+    severityMention: /(?:முக்கியத்துவம்|அவசர|ஆபத்து|சின்ன|பெரிய)|\b(?:severity|priority|urgent|minor|major|make\s?it)\b/i,
+    setLocation: [
+      /(?:இடத்தை|இடம்|இருக்கும்\s?இடம்)\s*(?:மாற்ற|மாத்த)\s*(.+)$/,
+      /^(?:இடம்|அது)\s*(?:அருகில்|அருகே|எதிரில்|இல்)?\s*(.+)$/,
+    ],
+    setCategory: [
+      /(?:வகையை|பிரச்சனையை)\s*(?:மாற்ற|மாத்த)\s*(.+)$/,
+      /(?:அது|இது)\s*(.+?)(?:\s?பிரச்சனை)$/,
+    ],
+  },
 };

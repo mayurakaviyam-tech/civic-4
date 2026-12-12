@@ -131,4 +131,40 @@ export default {
     zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5',
     six: '6', seven: '7', eight: '8', nine: '9', oh: '0', o: '0',
   },
+
+  // ---------- hands-free voice commands ----------
+  // Used by nlp/commands.js. A phrase is first cleaned (lowercase, punctuation stripped),
+  // then these regexes decide what it means. `\b` works for English word boundaries.
+
+  commands: {
+    yes: /^(?:yes|yeah|yep|yup|ya|sure|ok|okay|correct|right|confirm(?:ed)?|go ahead|submit|register|file it|do it|that'?s (?:right|correct)|sounds good|looks good)\b/,
+    support: /\b(?:add my voice|support (?:it|that|this)|me too|join (?:it|that|them)|add me|same problem|i agree)\b/,
+    no: /^(?:no|nope|nah|not yet|wrong|incorrect)\b/,
+    cancel: /\b(?:cancel|discard|never ?mind|forget it|start over|abort)\b|^stop$/,
+    repeat: /\b(?:repeat|say (?:that )?again|read (?:it )?(?:back|again)|once more|come again|pardon)\b/,
+    fixed: /\b(?:fixed|resolved|repaired|done|solved|completed|yes)\b/,
+    notFixed: /\b(?:not (?:been )?(?:fixed|resolved|repaired|done|solved)|still (?:there|broken|not|pending|the same)|no|nope|isn'?t fixed|wasn'?t fixed|nothing)\b/,
+    list: /\b(?:list|show|read|what are)\b.*\b(?:my\s+)?complaints?\b|\bmy complaints\b|\ball (?:my )?complaints\b/,
+    statusLast: /\b(?:status|track|update|progress)\b.*\b(?:last|latest|recent|newest|previous|that)\b|\b(?:last|latest|recent)\b.*\b(?:status|complaint)\b/,
+    exit: /^(?:stop|exit|quit|goodbye|bye|that'?s all|i'?m done)(?:\s+(?:hands.?free|listening|mode))?[.!]?$/,
+    // "not serious" must win over "serious", so LOW is tested first by the parser.
+    severity: {
+      HIGH: /\b(?:high|urgent|serious|critical|dangerous|severe|very bad|emergency)\b/,
+      MEDIUM: /\b(?:medium|moderate|normal|average)\b/,
+      LOW: /\b(?:low|minor|small|not serious|not urgent|trivial)\b/,
+    },
+    // Severity words that indicate the user is talking about severity at all ("make it urgent").
+    severityMention: /\b(?:severity|priority|urgency|serious|urgent|critical|minor|dangerous)\b|\bmake it\b/,
+    // "change location to X" / "location is X" / "it's on X".
+    setLocation: [
+      /\b(?:change|set|make|update|correct|fix)\s+(?:the\s+)?(?:location|place|address|area)\s+(?:to|as|is)?\s*(.+)$/,
+      /\b(?:location|place|address|area)\s+(?:is|to|should be)\s+(.+)$/,
+      /^(?:it(?:'s| is)|its)\s+(?:on|at|near|in|opposite|beside)\s+(.+)$/,
+    ],
+    // "change category to X" / "make it a X".
+    setCategory: [
+      /\b(?:change|set|make|update)\s+(?:the\s+)?(?:category|type|problem|issue)\s+(?:to|as|is)?\s*(.+)$/,
+      /\b(?:make it|change it to|it(?:'s| is)|its|actually)\s+(?:a\s+|an\s+|about\s+)?(.+)$/,
+    ],
+  },
 };

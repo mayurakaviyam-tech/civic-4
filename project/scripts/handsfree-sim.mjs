@@ -34,15 +34,16 @@ const check = (n, ok, x = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'PA
 const get = async (p) => (await fetch(BASE + p)).json();
 const post = async (p, d) => (await fetch(BASE + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d || {}) })).json();
 
-async function converse(script, ids = []) {
+async function converse(script, ids = [], lang = 'en') {
   globalThis.__hf = { script: [...script], said: [] };
   const state = { drafts: [], registered: [], exit: null };
   await new Promise((resolve) => {
     startHandsFree({
+      lang,
       getIds: () => ids, onPhase: () => {}, onInterim: () => {}, onLog: () => {},
       onDraft: (d) => state.drafts.push(d),
       register: async (d) => {
-        const c = await post('/api/complaints', { category: d.category, location_text: d.locationText, city: d.city || 'Chennai', severity: d.severity, original_text: d.rawText || 'x', lang: 'en', input_mode: 'handsfree', time_to_file_ms: 4000 });
+        const c = await post('/api/complaints', { category: d.category, location_text: d.locationText, city: d.city || 'Chennai', severity: d.severity, original_text: d.rawText || 'x', lang, input_mode: 'handsfree', time_to_file_ms: 4000 });
         state.registered.push(c); return c;
       },
       onExit: (r) => { state.exit = r; resolve(); },
@@ -97,6 +98,24 @@ s = await converse(['banana banana', 'pothole in Mylapore', 'blah', 'stop']);
 check('H: gibberish gets a helpful reprompt, loop survives', said(s, /Say confirm to file it|I can report/) && s.exit === 'ended');
 s = await converse(['<silence>', '<silence>', '<silence>']);
 check('H: three silences switch back to tap mode', s.exit === 'ended' && said(s, /tap mode/i), s.said.join(' | '));
+
+// I: Tamil conversation (scripted Tamil text through the REAL loop + server).
+// Text-level only: proves the Tamil command pack, prompts and i18n wiring end to end.
+// It does NOT prove real Tamil speech recognition works — that needs a human + device.
+s = await converse([
+  'அண்ணா நகர் 5வது தெருவில் குழி',   // file: pothole in Anna Nagar 5th Street (Tamil)
+  'உறுதி',                              // confirm
+  'நிறுத்து',                            // stop/exit
+], [], 'ta');
+check('I: Tamil file+confirm registers it', s.registered.length === 1 && s.registered[0].category === 'POTHOLE', JSON.stringify(s.registered[0]));
+check('I: Tamil prompts are spoken (welcome, confirm hint)', said(s, /கையில்லாமல் பேசும்/) && said(s, /உறுதி/), s.said.join(' | '));
+check('I: Tamil exit word leaves hands-free', s.exit === 'ended' && said(s, /வெளியேறுகிறேன்/), s.said.join(' | '));
+
+// J: Tanglish confirm + Tamil cancel mid-flow
+s = await converse(['kuppai in Adyar', 'seri', 'stop'], [], 'ta');
+check('J: Tanglish "seri" confirms', s.registered.length === 1 && s.registered[0].category === 'GARBAGE', JSON.stringify(s.registered[0]));
+s = await converse(['வேளச்சேரியில் குப்பை', 'ரத்து', 'நிறுத்து'], [], 'ta');
+check('J: Tamil "ரத்து" cancels the draft', s.registered.length === 0 && said(s, /ரத்து செய்யப்பட்டது/), s.said.join(' | '));
 
 srv.kill(); try { fs.unlinkSync(dbFile); fs.unlinkSync(out); } catch { /* ignore */ }
 console.log(`\n${pass} passed, ${fail} failed`);

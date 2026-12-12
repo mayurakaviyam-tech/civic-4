@@ -285,10 +285,12 @@ export default function App() {
   useEffect(() => { myIdsRef.current = myIds; }, [myIds]);
 
   const startHF = useCallback(() => {
-    if (!supported || lang !== 'en' || hfRef.current) return;
+    const taOk = lang === 'ta' ? tamilVoice && voiceAdapter.recognitionSupported() : supported;
+    if (!taOk || hfRef.current) return;
     stopListening();
     setHfLog([]); setHfHeard(''); setHfActive(true); setView({ name: 'speak' }); hfStartRef.current = null;
     hfRef.current = startHandsFree({
+      lang,
       getIds: () => myIdsRef.current,
       onPhase: setHfPhase,
       onInterim: (t: string) => { if (!hfStartRef.current) hfStartRef.current = Date.now(); setHfHeard(t); },
@@ -299,7 +301,7 @@ export default function App() {
       },
       register: async (d: Draft) => {
         const started = hfStartRef.current;
-        const c = await api.createComplaint({ category: d.category, location_text: d.locationText, city: d.city || 'Chennai', severity: d.severity, original_text: d.rawText || d.heardAs || d.locationText, input_mode: 'handsfree', ...(started ? { time_to_file_ms: Date.now() - started } : {}) }, 'en') as Complaint;
+        const c = await api.createComplaint({ category: d.category, location_text: d.locationText, city: d.city || 'Chennai', severity: d.severity, original_text: d.rawText || d.heardAs || d.locationText, input_mode: 'handsfree', ...(started ? { time_to_file_ms: Date.now() - started } : {}) }, lang) as Complaint;
         hfStartRef.current = null;
         addMyId(c.id);
         setView({ name: 'success', complaint: c });
@@ -307,7 +309,7 @@ export default function App() {
       },
       onExit: () => { hfRef.current = null; setHfActive(false); setHfPhase(null); setHfHeard(''); },
     });
-  }, [supported, lang, stopListening, addMyId]);
+  }, [supported, lang, tamilVoice, stopListening, addMyId]);
 
   // Complaints an officer marked resolved that the resident has not confirmed yet.
   useEffect(() => {
@@ -486,10 +488,10 @@ export default function App() {
             </div>
 
             <div className="mt-5 text-center">
-              <button type="button" onClick={startHF} disabled={!supported || lang !== 'en' || busy || hfActive} className="btn-secondary inline-flex items-center gap-2">
+              <button type="button" onClick={startHF} disabled={!supported || (lang === 'ta' && !tamilVoice) || busy || hfActive} className="btn-secondary inline-flex items-center gap-2">
                 <Headphones size={18} /> Hands-free mode
               </button>
-              <p className="text-xs text-ink/50 mt-2">{lang === 'en' ? 'Talk to it like a call: it reads back, you say confirm or what to change.' : 'Hands-free works in English for now. Tamil voice commands are still being tested.'}</p>
+              <p className="text-xs text-ink/50 mt-2">{lang === 'ta' && !tamilVoice ? t('hf.taUnavailable') : lang === 'ta' ? 'Hands-free தமிழில் இயங்குகிறது.' : 'Talk to it like a call: it reads back, you say confirm or what to change.'}</p>
             </div>
 
             <div className="mt-5 text-center">
